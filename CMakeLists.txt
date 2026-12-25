@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.18)
+project(kaacpu CXX)
+add_library(kaacpu SHARED src/main.cpp)
+target_include_directories(kaacpu PRIVATE src)
+set_target_properties(kaacpu PROPERTIES CXX_STANDARD 17)
