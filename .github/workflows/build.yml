@@ -35,7 +35,10 @@ jobs:
 
       - name: Build dex
         run: |
-          sdkmanager "build-tools;34.0.0" "platforms;android-34"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" | head -1)
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "build-tools;34.0.0" "platforms;android-34"
           AJAR="$ANDROID_HOME/platforms/android-34/android.jar"
           mkdir -p classes dexout
           javac -source 8 -target 8 -cp "$AJAR" -d classes java/com/kaa/cpupatch/Patch.java
