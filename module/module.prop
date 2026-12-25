@@ -1,0 +1,6 @@
+id=kaa_spoofer
+name=KaaSpoofer
+version=v10
+versionCode=10
+author=kaa
+description=Spoof device, chipset, dan GPU per-game dengan WebUI (KernelSU). Butuh Zygisk untuk bagian hook game.
