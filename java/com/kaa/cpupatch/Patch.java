@@ -3,6 +3,7 @@ package com.kaa.cpupatch;
 import android.app.Activity;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -16,12 +17,17 @@ import java.util.Map;
 
 // Dijalankan di dalam proses Pengaturan. Setiap 700ms mencari baris "CPU"
 // lalu mengganti nilainya dengan nama dari debug.kaaspoofer.chipset.
+// Versi debug: mencatat ke logcat dengan tag KaaPatch.
 public final class Patch {
+    private static final String TAG = "KaaPatch";
     private static Handler handler;
     private static String cachedName = "";
     private static long cachedAt = 0;
+    private static long lastLogAt = 0;
+    private static String lastErr = "";
 
     public static void start() {
+        Log.i(TAG, "start() dipanggil di pid " + android.os.Process.myPid());
         Thread t = new Thread(new Runnable() {
             public void run() {
                 try {
@@ -31,6 +37,7 @@ public final class Patch {
                 }
                 handler = new Handler(Looper.getMainLooper());
                 handler.post(tick);
+                Log.i(TAG, "tick dijadwalkan");
             }
         });
         t.setDaemon(true);
@@ -41,16 +48,31 @@ public final class Patch {
         public void run() {
             try {
                 apply();
-            } catch (Throwable ignored) {
+            } catch (Throwable e) {
+                logOnce("error apply: " + e);
             }
             if (handler != null) handler.postDelayed(this, 700);
         }
     };
 
+    private static void logOnce(String msg) {
+        long now = System.currentTimeMillis();
+        if (msg.equals(lastErr) && now - lastLogAt < 10000) return;
+        lastErr = msg;
+        lastLogAt = now;
+        Log.i(TAG, msg);
+    }
+
     private static void apply() throws Exception {
         String name = chipName();
-        if (name.isEmpty()) return;
-        for (View root : rootViews()) patchTree(root, name);
+        if (name.isEmpty()) {
+            logOnce("prop debug.kaaspoofer.chipset kosong");
+            return;
+        }
+        List<View> roots = rootViews();
+        int labels = 0;
+        for (View root : roots) labels += patchTree(root, name);
+        logOnce("roots=" + roots.size() + " labelCPU=" + labels + " nama=" + name);
     }
 
     private static String chipName() {
@@ -64,7 +86,8 @@ public final class Patch {
             String line = r.readLine();
             if (line != null) out = line.trim();
             r.close();
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            logOnce("getprop gagal: " + e);
         }
         cachedName = out;
         return out;
@@ -92,18 +115,22 @@ public final class Patch {
         return out;
     }
 
-    private static void patchTree(View v, String name) {
-        if (!(v instanceof ViewGroup)) return;
+    // Mengembalikan jumlah TextView "CPU" yang ditemukan.
+    private static int patchTree(View v, String name) {
+        if (!(v instanceof ViewGroup)) return 0;
         ViewGroup g = (ViewGroup) v;
+        int found = 0;
         for (int i = 0; i < g.getChildCount(); i++) {
             View c = g.getChildAt(i);
             if (c instanceof TextView && "CPU".equals(text((TextView) c))) {
+                found++;
                 ViewGroup scope = g;
                 if (g.getParent() instanceof ViewGroup) scope = (ViewGroup) g.getParent();
                 replaceValues(scope, (TextView) c, name);
             }
-            patchTree(c, name);
+            found += patchTree(c, name);
         }
+        return found;
     }
 
     private static void replaceValues(View v, TextView label, String name) {
@@ -111,7 +138,10 @@ public final class Patch {
             TextView tv = (TextView) v;
             if (tv == label) return;
             String t = text(tv);
-            if (looksLikeChip(t) && !t.equals(name)) tv.setText(name);
+            if (looksLikeChip(t) && !t.equals(name)) {
+                tv.setText(name);
+                Log.i(TAG, "ganti '" + t + "' -> '" + name + "'");
+            }
             return;
         }
         if (v instanceof ViewGroup) {
